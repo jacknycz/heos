@@ -27,6 +27,11 @@ without checking scope first.
     (`MachinesStack`, `SettingsStack`).
   - `app/src/theme/`: `palette.js` (colors), `shadows.ts` (elevation), `colorScheme.ts` (dark mode).
   - `app/src/api/client.ts`: all HTTP calls go through this.
+- `backup/`: the nightly database backup, a Railway cron service named `backup` (root directory
+  `/backup`, schedule `0 9 * * *` UTC, set in the service settings, not in a config file). It
+  `pg_dump`s Postgres over the private network into the `heos-backups` Railway bucket and keeps 30
+  days. `VERIFY_RESTORE=1` on the service also test-restores each dump into a scratch database.
+  How to restore is in the header of `backup/backup.sh`.
 
 ## Design system rules
 
