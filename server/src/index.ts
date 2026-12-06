@@ -14,6 +14,7 @@ import { partsRouter } from "./routes/parts";
 import { milestonesRouter } from "./routes/milestones";
 import { chatRouter } from "./routes/chat";
 import { transcribeRouter } from "./routes/transcribe";
+import { legalRouter } from "./routes/legal";
 import { authLimiter } from "./lib/rateLimit";
 
 const app = express();
@@ -29,6 +30,8 @@ app.use(["/parts", "/transcribe"], express.json({ limit: "10mb" }));
 app.use(express.json());
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
+// Public privacy policy and support pages, linked from the App Store listing.
+app.use(legalRouter);
 
 app.use(["/auth/login", "/auth/signup-organization", "/auth/accept-invite"], authLimiter);
 app.use("/auth", authRouter);
