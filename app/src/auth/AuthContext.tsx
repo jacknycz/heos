@@ -1,10 +1,23 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ApiError, apiGet, apiPatch, apiPost, setAuthToken } from "../api/client";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, setAuthToken } from "../api/client";
 import { registerForPushNotifications } from "../lib/pushNotifications";
 
 export type Role = "ADMIN" | "MANAGER" | "MECHANIC" | "DRIVER";
-export type CurrentUser = { id: string; organizationId: string; organizationName?: string; name: string; email: string; role: Role };
+export type CurrentUser = {
+  id: string;
+  organizationId: string;
+  organizationName?: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** When this user agreed to chat and voice data going to OpenAI; null until they do. */
+  aiConsentAt?: string | null;
+};
+
+/** The disclosure shown before any AI feature is used (App Store guideline 5.1.2). */
+export const AI_DISCLOSURE =
+  "The assistant and voice input use OpenAI. When you use them, your messages, voice recordings, and this machine's details and history are sent to OpenAI to generate a response.";
 
 type AuthResponse = { token: string; user: Omit<CurrentUser, "organizationName"> };
 
@@ -20,6 +33,10 @@ type AuthContextValue = {
   signupOrganization: (organizationName: string, name: string, email: string, password: string) => Promise<void>;
   acceptInvite: (code: string, name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Records permission to send chat/voice data to OpenAI. */
+  grantAiConsent: () => Promise<void>;
+  /** Permanently deletes the signed-in account, then signs out. Throws if the server refuses. */
+  deleteAccount: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -104,14 +121,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // not worth blocking logout over
     }
+    await clearSession();
+  }
+
+  async function clearSession() {
     await AsyncStorage.removeItem(TOKEN_KEY);
     setAuthToken(null);
     setUser(null);
     setRestoreFailed(false);
   }
 
+  async function grantAiConsent() {
+    const { aiConsentAt } = await apiPost<{ aiConsentAt: string }>("/users/me/ai-consent", {});
+    setUser((current) => (current ? { ...current, aiConsentAt } : current));
+  }
+
+  // The server erases the account (and its push token) itself, and the old token stops working,
+  // so this only has to forget the session locally afterwards.
+  async function deleteAccount() {
+    await apiDelete("/users/me");
+    await clearSession();
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, restoreFailed, retryRestore, login, signupOrganization, acceptInvite, logout }}>
+    <AuthContext.Provider
+      value={{ user, loading, restoreFailed, retryRestore, login, signupOrganization, acceptInvite, logout, grantAiConsent, deleteAccount }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -121,4 +156,10 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
+}
+
+// For shared UI that can also render outside AuthProvider, like the /design page, which
+// App.tsx mounts before the provider. Null there.
+export function useOptionalAuth() {
+  return useContext(AuthContext);
 }

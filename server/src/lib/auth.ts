@@ -6,7 +6,7 @@ import { db, schema } from "../db";
 
 export type Role = "ADMIN" | "MANAGER" | "MECHANIC" | "DRIVER";
 
-export type AuthUser = { id: string; organizationId: string; role: Role };
+export type AuthUser = { id: string; organizationId: string; role: Role; aiConsentAt: Date | null };
 
 declare global {
   namespace Express {
@@ -55,7 +55,16 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   // row is re-read here every time rather than trusted from the token.
   if (!user || user.disabledAt) return res.status(401).json({ error: "user not found" });
 
-  req.user = { id: user.id, organizationId: user.organizationId, role: user.role };
+  req.user = { id: user.id, organizationId: user.organizationId, role: user.role, aiConsentAt: user.aiConsentAt };
+  next();
+}
+
+// Must run after requireAuth. Guards the routes that send user data to OpenAI (chat,
+// summaries, transcription): App Store guideline 5.1.2 requires disclosure and permission before
+// personal data goes to a third-party AI. The app shows that notice and records the answer via
+// POST /users/me/ai-consent; this is the server-side backstop.
+export function requireAiConsent(req: Request, res: Response, next: NextFunction) {
+  if (!req.user?.aiConsentAt) return res.status(403).json({ error: "AI features need your permission first", code: "ai_consent_required" });
   next();
 }
 

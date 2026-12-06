@@ -85,6 +85,13 @@
       "when": 1795464669868,
       "tag": "0011_amusing_kingpin",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796576175768,
+      "tag": "0012_redundant_kingpin",
+      "breakpoints": true
     }
   ]
 }

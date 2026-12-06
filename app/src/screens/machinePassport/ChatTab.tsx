@@ -3,7 +3,7 @@ import { ScrollView, TextInput, View, type ScrollViewInstance } from "react-nati
 import clsx from "clsx";
 import { apiGet, apiPost } from "../../api/client";
 import { Text, Button, EmptyState, Tabs } from "../../ui";
-import { useAuth } from "../../auth/AuthContext";
+import { AI_DISCLOSURE, useAuth } from "../../auth/AuthContext";
 import { RepairLogForm } from "../RepairLogFormScreen";
 import { DriverNoteForm } from "../DriverNoteFormScreen";
 import { neutral } from "../../theme/palette";
@@ -25,7 +25,9 @@ const BUBBLE_TEXT: Record<Message["role"], string> = {
 // tab is opened — the standalone screen this replaced kept threadId only in local state, so
 // leaving and coming back silently lost the whole conversation.
 export function ChatTab({ machineId, onSummarySaved, onRecordAdded }: { machineId: string; onSummarySaved: () => void; onRecordAdded: () => void }) {
-  const { user } = useAuth();
+  const { user, grantAiConsent } = useAuth();
+  const [consenting, setConsenting] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const canLogRepair = user?.role === "ADMIN" || user?.role === "MANAGER" || user?.role === "MECHANIC";
   // Set while an assistant answer is being turned into a repair log or driver note.
   const [recording, setRecording] = useState<{ messageId: string; kind: RecordKind } | null>(null);
@@ -100,6 +102,30 @@ export function ChatTab({ machineId, onSummarySaved, onRecordAdded }: { machineI
     } finally {
       setSummarizing(false);
     }
+  }
+
+  // Nothing is sent to OpenAI until this user has agreed to it once (App Store guideline 5.1.2;
+  // the server refuses too, see requireAiConsent). The past conversation isn't shown either, so
+  // the notice is the only thing on screen until they decide.
+  if (!user?.aiConsentAt) {
+    const allow = async () => {
+      setConsenting(true);
+      setConsentError(null);
+      try {
+        await grantAiConsent();
+      } catch (err) {
+        setConsentError(err instanceof Error ? err.message : "Couldn't save your choice");
+      } finally {
+        setConsenting(false);
+      }
+    };
+    return (
+      <View className="flex-1 justify-center gap-4">
+        <EmptyState title="Before you use the assistant" subtitle={AI_DISCLOSURE} />
+        {consentError ? <Text className="text-danger-600">{consentError}</Text> : null}
+        <Button title="Allow and continue" onPress={allow} loading={consenting} />
+      </View>
+    );
   }
 
   // "Add this update to the record": the answer becomes a real repair log or driver note, opened in

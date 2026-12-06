@@ -31,6 +31,9 @@ export const users = pgTable("users", {
   // Set when an admin removes this user. The row is kept (their repair logs, notes and chat
   // threads still reference it), but they can no longer sign in or use an existing token.
   disabledAt: timestamp("disabled_at"),
+  // When this user agreed that chat messages, machine history and voice recordings are sent to
+  // OpenAI. Null until then; the AI routes refuse (see requireAiConsent) and the app asks first.
+  aiConsentAt: timestamp("ai_consent_at"),
   createdAt: createdAt(),
 });
 

@@ -4,7 +4,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "../db";
 import { getMachinePassport, machineContextToPrompt, assertMachineInOrg } from "../lib/machineContext";
 import { getOpenAI, CHAT_MODEL } from "../lib/openai";
-import { requireAuth } from "../lib/auth";
+import { requireAiConsent, requireAuth } from "../lib/auth";
 import { chatLimiter } from "../lib/rateLimit";
 
 export const chatRouter = Router();
@@ -54,7 +54,7 @@ const MAX_MESSAGE_CHARS = 4000;
 // thread runs. The machine record in the system prompt carries the long-term context.
 const HISTORY_SENT_TO_MODEL = 20;
 
-chatRouter.post("/threads/:id/messages", chatLimiter, async (req, res) => {
+chatRouter.post("/threads/:id/messages", requireAiConsent, chatLimiter, async (req, res) => {
   // Clients may only add their own (user) turns. Assistant messages are written by the server
   // alone; accepting them from the client would let a caller forge "prior answers" to steer
   // the model. `role` is still accepted for compatibility with app builds that send it.
@@ -112,7 +112,7 @@ const SUMMARY_SYSTEM_PROMPT =
 // "Save Summary" from the Chat tab — folds every message since the last summary (or the whole
 // thread, if none exists yet) into one third-person log entry that shows up in History. Not
 // automatic (no scheduler in this project); explicit button tap only.
-chatRouter.post("/threads/:id/summary", chatLimiter, async (req, res) => {
+chatRouter.post("/threads/:id/summary", requireAiConsent, chatLimiter, async (req, res) => {
   const [thread] = await db.select().from(schema.chatThreads).where(eq(schema.chatThreads.id, req.params.id));
   if (!thread || !(await assertMachineInOrg(thread.machineId, req.user!.organizationId))) {
     return res.status(404).json({ error: "not found" });

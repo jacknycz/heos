@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { db, schema } from "../db";
 import { requireAuth, requireAdmin } from "../lib/auth";
 
@@ -35,6 +35,47 @@ usersRouter.patch("/me/push-token", async (req, res) => {
   if (!parsed.success) return res.status(400).json(parsed.error.flatten());
   await db.update(schema.users).set({ pushToken: parsed.data.pushToken }).where(eq(schema.users.id, req.user!.id));
   res.json({ pushToken: parsed.data.pushToken });
+});
+
+// Records that this user agreed to their chat messages, machine history and voice recordings
+// being sent to OpenAI (see requireAiConsent). Idempotent: agreeing again keeps the first date.
+usersRouter.post("/me/ai-consent", async (req, res) => {
+  const consentAt = req.user!.aiConsentAt ?? new Date();
+  if (!req.user!.aiConsentAt) await db.update(schema.users).set({ aiConsentAt: consentAt }).where(eq(schema.users.id, req.user!.id));
+  res.json({ aiConsentAt: consentAt });
+});
+
+// The signed-in user deletes their own account (App Store guideline 5.1.1(v)). Everything
+// personal on the account is erased: name, email, password and push token. The email is freed
+// so it can sign up again. Repair logs, notes and chats they wrote are the organization's fleet
+// records, so those stay, attributed to "Deleted user"; the row itself stays only so those
+// records keep a valid reference. The last admin can't leave others without an admin, but can
+// delete their account when they're the organization's only remaining user.
+usersRouter.delete("/me", async (req, res) => {
+  const me = req.user!;
+  if (me.role === "ADMIN") {
+    const others = await db
+      .select({ id: schema.users.id, role: schema.users.role })
+      .from(schema.users)
+      .where(and(eq(schema.users.organizationId, me.organizationId), isNull(schema.users.disabledAt), ne(schema.users.id, me.id)));
+    if (others.length > 0 && !others.some((u) => u.role === "ADMIN")) {
+      return res.status(409).json({ error: "Make someone else an admin before deleting your account, so your team isn't left without one." });
+    }
+  }
+
+  await db
+    .update(schema.users)
+    .set({
+      name: "Deleted user",
+      email: `deleted+${me.id}@invalid.local`,
+      // Not a bcrypt hash, so no password can ever match it.
+      passwordHash: "!deleted",
+      pushToken: null,
+      aiConsentAt: null,
+      disabledAt: new Date(),
+    })
+    .where(eq(schema.users.id, me.id));
+  res.status(204).send();
 });
 
 // Admin-only: change any teammate's role, including another admin's.

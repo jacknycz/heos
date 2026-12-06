@@ -13,7 +13,7 @@ export const authRouter = Router();
 const emailSchema = z.string().email().trim().toLowerCase();
 
 function userResponse(user: typeof schema.users.$inferSelect) {
-  return { id: user.id, organizationId: user.organizationId, name: user.name, email: user.email, role: user.role };
+  return { id: user.id, organizationId: user.organizationId, name: user.name, email: user.email, role: user.role, aiConsentAt: user.aiConsentAt };
 }
 
 // Bootstraps a brand-new organization with its first (and initially only) admin.
